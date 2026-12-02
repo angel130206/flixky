@@ -444,3 +444,29 @@ footer{text-align:center; color:#6f6653; font-size:12.5px; margin-top:30px; lett
   .wrap{max-width:1240px}
   .grid{grid-template-columns:repeat(auto-fill,minmax(255px,1fr))}
 }
+
+/* ===== TMDB: isi otomatis di formulir (hanya proses input) ===== */
+.tmdb-search{position:relative}
+.tmdb-search input{padding-left:38px}
+.tmdb-search svg{
+  position:absolute; left:12px; top:50%; transform:translateY(-50%);
+  width:17px; height:17px; color:var(--muted); pointer-events:none;
+}
+.tmdb-note{font-size:12px; color:var(--muted); line-height:1.5}
+.tmdb-status{font-size:12px; color:var(--gold-2); line-height:1.5}
+.tmdb-results{display:flex; flex-direction:column; gap:6px; max-height:270px; overflow-y:auto}
+.tmdb-item{
+  display:flex; gap:10px; align-items:center; text-align:left; width:100%;
+  padding:7px 9px; border-radius:12px; background:var(--panel);
+  border:1px solid var(--line-soft); color:var(--text); font-weight:400;
+}
+.tmdb-item:hover{border-color:var(--gold)}
+.tmdb-thumb{
+  width:34px; height:50px; object-fit:cover; border-radius:7px; flex:none;
+  background:var(--panel-solid); border:1px solid var(--line-soft);
+}
+.tmdb-thumb-empty{display:flex; align-items:center; justify-content:center; color:var(--muted)}
+.tmdb-thumb-empty svg{width:16px; height:16px}
+.tmdb-meta{display:flex; flex-direction:column; gap:2px; min-width:0}
+.tmdb-title{font-weight:700; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.tmdb-sub{font-size:12px; color:var(--muted)}

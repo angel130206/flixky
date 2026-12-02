@@ -17,6 +17,13 @@ const firebaseConfig = {
 const KEY = "cinema-journal-v1";
 const $ = id => document.getElementById(id);
 
+/* ===== TMDB: isi otomatis formulir dari database film =====
+   Isi dengan API key (v3) gratis dari themoviedb.org
+   (daftar → Settings → API → "API Key (v3 auth)").
+   Kalau kosong, kolom pencarian TMDB disembunyikan dan
+   formulir manual tetap berfungsi penuh seperti biasa. */
+const TMDB_API_KEY = "";
+
 /* ===== Bahasa (i18n): kamus string ID/EN =====
    Pilihan disimpan di localStorage (kunci "flixky-lang"), fallback ke "id". */
 const LANG_KEY = "flixky-lang";
@@ -70,6 +77,13 @@ const I18N = {
     status_want: "Mau Ditonton",
     formAddTitle: "Tambah ke Koleksi",
     formEditTitle: "Edit Film",
+    lblTmdb: "Isi Otomatis (Database Film)",
+    phTmdb: "Cari judul film…",
+    tmdbNoKey: "Isi otomatis belum aktif. Formulir manual tetap bisa dipakai seperti biasa.",
+    tmdbSearching: "Mencari…",
+    tmdbNoResult: "Tidak ditemukan. Coba judul lain, atau isi manual di bawah ya.",
+    tmdbError: "Pencarian gagal — periksa koneksi internet. Formulir manual tetap bisa dipakai.",
+    tmdbPicked: "Data terisi otomatis — cek dulu, ubah kalau perlu, lalu simpan.",
     lblTitle: "Judul Film *",
     phTitle: "cth: Parasite",
     lblYear: "Tahun",
@@ -185,6 +199,13 @@ const I18N = {
     status_want: "Wishlist",
     formAddTitle: "Add to Collection",
     formEditTitle: "Edit Movie",
+    lblTmdb: "Auto-Fill (Movie Database)",
+    phTmdb: "Search a movie title…",
+    tmdbNoKey: "Auto-fill is not active yet. The manual form below works as usual.",
+    tmdbSearching: "Searching…",
+    tmdbNoResult: "No matches. Try another title, or fill the form manually below.",
+    tmdbError: "Search failed — check your internet connection. The manual form still works.",
+    tmdbPicked: "Auto-filled — review it, tweak if needed, then save.",
     lblTitle: "Movie Title *",
     phTitle: "e.g. Parasite",
     lblYear: "Year",
@@ -291,6 +312,7 @@ let movies = load();          // daftar yang sedang ditampilkan (lokal atau clou
 let localMovies = movies;     // salinan data lokal (localStorage)
 let page = "home";
 let formRating = 0;
+let formCountry = "";   // negara asal dari TMDB (disimpan sebagai properti "negara", tidak tampil di kartu)
 let editId = null;
 let detailId = null;
 
@@ -797,9 +819,141 @@ function updatePosterPreview(){
 $("fPoster").addEventListener("input", updatePosterPreview);
 $("fTitle").addEventListener("input", updatePosterPreview);
 
+/* ===== TMDB: cari judul → pilih → formulir terisi otomatis =====
+   Hanya menyentuh proses INPUT: hasil pencarian mengisi kolom formulir
+   yang sudah ada (judul, tahun, genre, sinopsis, poster) + negara asal
+   disimpan di variabel formCountry. Tampilan kartu tidak berubah. */
+const TMDB_BASE = "https://api.themoviedb.org/3";
+const TMDB_IMG = "https://image.tmdb.org/t/p/";
+let tmdbTimer = null;
+let tmdbSeq = 0; // nomor urut permintaan; respons lama yang telat datang dibuang
+
+function tmdbCountryNames(codes){
+  if(!codes || !codes.length) return "";
+  try{
+    const dn = new Intl.DisplayNames(["id"], {type: "region"});
+    return codes.map(c => { try{ return dn.of(c) || c; }catch(e){ return c; } })
+      .filter(Boolean).join(", ");
+  }catch(e){ return codes.join(", "); }
+}
+function tmdbYearOf(r){
+  const d = (r && (r.release_date || r.first_air_date)) || "";
+  return d ? d.slice(0, 4) : "";
+}
+function hideTmdbResults(){
+  $("tmdbResults").style.display = "none";
+  $("tmdbResults").innerHTML = "";
+  $("tmdbStatus").style.display = "none";
+}
+function tmdbStatusMsg(key){
+  const el = $("tmdbStatus");
+  if(!key){ el.style.display = "none"; return; }
+  el.textContent = t(key);
+  el.style.display = "";
+}
+async function tmdbFetch(path){
+  const res = await fetch(TMDB_BASE + path + (path.includes("?") ? "&" : "?") +
+    "api_key=" + encodeURIComponent(TMDB_API_KEY));
+  if(!res.ok) throw new Error("TMDB HTTP " + res.status);
+  return res.json();
+}
+function renderTmdbResults(list){
+  const box = $("tmdbResults");
+  box.innerHTML = "";
+  list.forEach(r => {
+    const title = r.title || r.name || "";
+    const sub = [tmdbYearOf(r), tmdbCountryNames(r.origin_country)].filter(Boolean).join(" · ");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tmdb-item";
+    btn.innerHTML =
+      (r.poster_path
+        ? `<img class="tmdb-thumb" src="${TMDB_IMG}w92${r.poster_path}" alt="" loading="lazy">`
+        : `<span class="tmdb-thumb tmdb-thumb-empty">${svgWrap('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>')}</span>`) +
+      `<span class="tmdb-meta"><span class="tmdb-title">${esc(title)}</span>` +
+      (sub ? `<span class="tmdb-sub">${esc(sub)}</span>` : "") + `</span>`;
+    btn.onclick = () => pickTmdb(r);
+    box.appendChild(btn);
+  });
+  box.style.display = list.length ? "" : "none";
+}
+async function searchTmdb(q){
+  const seq = ++tmdbSeq;
+  q = (q || "").trim();
+  if(q.length < 2){ hideTmdbResults(); return; }
+  tmdbStatusMsg("tmdbSearching");
+  try{
+    const data = await tmdbFetch("/search/multi?language=id-ID&include_adult=false&query=" +
+      encodeURIComponent(q));
+    if(seq !== tmdbSeq) return; // sudah ada ketikan yang lebih baru
+    const list = (data.results || [])
+      .filter(r => (r.media_type === "movie" || r.media_type === "tv") && (r.title || r.name))
+      .slice(0, 8);
+    if(!list.length){
+      $("tmdbResults").style.display = "none";
+      tmdbStatusMsg("tmdbNoResult");
+      return;
+    }
+    tmdbStatusMsg(null);
+    renderTmdbResults(list);
+  }catch(e){
+    if(seq !== tmdbSeq) return;
+    $("tmdbResults").style.display = "none";
+    tmdbStatusMsg("tmdbError");
+  }
+}
+async function pickTmdb(r){
+  hideTmdbResults();
+  tmdbStatusMsg("tmdbSearching");
+  const type = r.media_type === "tv" ? "tv" : "movie";
+  try{
+    let d = await tmdbFetch("/" + type + "/" + r.id + "?language=id-ID");
+    if(!d.overview){ // sinopsis bahasa Indonesia kosong → coba bahasa Inggris
+      try{
+        const en = await tmdbFetch("/" + type + "/" + r.id + "?language=en-US");
+        if(en.overview) d.overview = en.overview;
+      }catch(e){ /* abaikan: sinopsis tetap kosong */ }
+    }
+    $("fTitle").value = d.title || d.name || r.title || r.name || "";
+    $("fYear").value = tmdbYearOf(d) || tmdbYearOf(r) || "";
+    $("fGenre").value = (d.genres || []).map(g => g.name).join(", ");
+    if(d.overview) $("fSynopsis").value = d.overview;
+    const posterPath = d.poster_path || r.poster_path;
+    $("fPoster").value = posterPath ? TMDB_IMG + "w500" + posterPath : "";
+    const codes = (d.production_countries && d.production_countries.length)
+      ? d.production_countries.map(c => c.iso_3166_1)
+      : (r.origin_country || []);
+    formCountry = tmdbCountryNames(codes);
+    updatePosterPreview();
+    tmdbStatusMsg("tmdbPicked");
+  }catch(e){
+    tmdbStatusMsg("tmdbError");
+  }
+}
+function initTmdb(){
+  if(!TMDB_API_KEY){
+    // Key kosong: sembunyikan kolom pencarian, tampilkan catatan kecil.
+    $("tmdbSearchWrap").style.display = "none";
+    $("tmdbNoKey").style.display = "";
+    return;
+  }
+  $("tmdbSearchWrap").style.display = "";
+  $("tmdbNoKey").style.display = "none";
+  const inp = $("fTmdbSearch");
+  inp.addEventListener("input", () => {
+    clearTimeout(tmdbTimer);
+    tmdbTimer = setTimeout(() => searchTmdb(inp.value), 400);
+  });
+  // Enter di kolom pencarian tidak boleh ikut mengirim formulir
+  inp.addEventListener("keydown", e => { if(e.key === "Enter") e.preventDefault(); });
+}
+initTmdb();
+
 function resetForm(){
   $("form").reset();
   formRating = 0; editId = null;
+  formCountry = "";
+  hideTmdbResults();
   renderStars();
   syncDateWrap();
   updatePosterPreview();
@@ -820,6 +974,7 @@ $("form").addEventListener("submit", async e => {
     poster: $("fPoster").value.trim(),
     synopsis: $("fSynopsis").value.trim(),
     note: $("fNote").value.trim(),
+    negara: formCountry,
     watchedDate: status === "watched" ? ($("fDate").value || "") : ""
   };
   if(!data.title) return;
@@ -849,6 +1004,9 @@ function startEdit(id){
   $("fPoster").value = m.poster || "";
   $("fSynopsis").value = m.synopsis || "";
   $("fNote").value = m.note || "";
+  formCountry = m.negara || ""; // film lama belum punya properti ini → string kosong
+  $("fTmdbSearch").value = "";
+  hideTmdbResults();
   formRating = m.rating || 0;
   renderStars();
   syncDateWrap();

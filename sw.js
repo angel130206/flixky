@@ -2,7 +2,7 @@
    Strategi: network-first untuk semua file asal yang sama, supaya setiap
    update langsung sampai ke pengguna; cache hanya jadi cadangan offline.
    Naikkan angka versi ini setiap kali ingin memaksa bersih cache lama. */
-const VERSION = "flixky-v1";
+const VERSION = "flixky-v2";
 const SHELL = [
   "./",
   "./index.html",

@@ -248,6 +248,16 @@
         <button class="modal-close" data-close="formModal">✕</button>
         <form id="form">
           <div class="form-title" id="formTitle">Tambah ke Koleksi</div>
+          <div class="tmdb-box" id="tmdbBox">
+            <label data-i18n="lblTmdb">Isi Otomatis (Database Film)</label>
+            <div class="tmdb-search" id="tmdbSearchWrap" style="display: none">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+              <input id="fTmdbSearch" placeholder="Cari judul film…" data-i18n-ph="phTmdb" autocomplete="off" />
+            </div>
+            <p class="tmdb-note" id="tmdbNoKey" data-i18n="tmdbNoKey">Isi otomatis belum aktif. Formulir manual tetap bisa dipakai seperti biasa.</p>
+            <div class="tmdb-results" id="tmdbResults" style="display: none"></div>
+            <p class="tmdb-status" id="tmdbStatus" style="display: none"></p>
+          </div>
           <div>
             <label data-i18n="lblTitle">Judul Film *</label>
             <input id="fTitle" required placeholder="cth: Parasite" data-i18n-ph="phTitle" />
