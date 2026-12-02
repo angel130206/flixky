@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
    (daftar → Settings → API → "API Key (v3 auth)").
    Kalau kosong, kolom pencarian TMDB disembunyikan dan
    formulir manual tetap berfungsi penuh seperti biasa. */
-const TMDB_API_KEY = "";
+const TMDB_API_KEY = "501c6c7a499b3b78c01078b60668a1c1";
 
 /* ===== Bahasa (i18n): kamus string ID/EN =====
    Pilihan disimpan di localStorage (kunci "flixky-lang"), fallback ke "id". */
